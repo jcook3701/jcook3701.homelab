@@ -1,0 +1,66 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Forgejo-native quality check on the isolated local CI runner.
+# Runs fully offline: the pinned image carries the locked toolchain and the job
+# reaches only the local Forgejo relay. Uses only the automatic read-only job token.
+name: "native-quality"
+
+on:
+  push:
+    branches: ["feat-*"]
+  pull_request:
+    branches: ["develop"]
+
+permissions:
+  contents: "read"
+
+jobs:
+  quality:
+    runs-on: "cookscodeinc-native-ci-bootstrap"
+    container:
+      image: "cookscodeinc/ci-python311:8b75d80eb53e-jq171"
+    timeout-minutes: 30
+    steps:
+      - name: "Confirm the job has no internet access"
+        run: |
+          python3 -I - <<'PY'
+          import socket, sys
+          try:
+              socket.create_connection(("pypi.org", 443), timeout=5).close()
+          except OSError as error:
+              print("internet egress blocked:", type(error).__name__)
+              sys.exit(0)
+          sys.exit("internet is reachable from the CI job")
+          PY
+
+      - name: "Check out the exact commit from local Forgejo"
+        env:
+          JOB_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
+          EXPECTED_SHA: "${{ github.event.pull_request.head.sha || github.sha }}"
+          SOURCE_REF: "${{ github.event.pull_request.head.ref || github.ref_name }}"
+          REPOSITORY: "${{ github.repository }}"
+        run: |
+          set -euo pipefail
+          auth="$(printf 'x-access-token:%s' "$JOB_TOKEN" | base64 -w0)"
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0="http.extraHeader"
+          export GIT_CONFIG_VALUE_0="Authorization: Basic ${auth}"
+          git init -q src
+          cd src
+          git fetch -q --no-tags --depth=1 \
+            "http://192.168.253.65:13300/${REPOSITORY}.git" "refs/heads/${SOURCE_REF}"
+          test "$(git rev-parse FETCH_HEAD)" = "$EXPECTED_SHA"
+          git checkout -q --detach FETCH_HEAD
+          git log -1 --format='checked out %H'
+
+      - name: "Run the repository test suite with the image toolchain"
+        working-directory: "src"
+        run: |
+          set -euo pipefail
+          ln -s /opt/ci/venv .venv
+          # Job containers run as root, but the suite deliberately refuses root-only acceptance paths.
+          # Run it as a throwaway unprivileged account, exactly like a developer workstation.
+          useradd --create-home --uid 10001 --shell /bin/bash ci
+          chown -R ci:ci .
+          runuser -u ci -- env HOME=/home/ci make CI=1 test
