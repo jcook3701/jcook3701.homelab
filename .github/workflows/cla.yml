@@ -52,7 +52,7 @@ jobs:
           path-to-document: "https://jcook3701.github.io/jcook3701.homelab/manual/developer-resources/cla"
           # branch should not be protected
           branch: "main" # Should match the branch that github pages are hosted from.
-          allowlist: "jcook3701,github-actions[bot],dependabot[bot],bot*"
+          allowlist: "jcook3701,cookscodeinc-bot,github-actions[bot],dependabot[bot]"
 
           # If the below optional inputs are not given, then default values will be taken:
           create-file-commit-message: "chore(CLA): Creating file for storing CLA Signatures."
