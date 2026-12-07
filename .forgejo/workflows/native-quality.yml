@@ -19,7 +19,7 @@ jobs:
   quality:
     runs-on: "cookscodeinc-native-ci-bootstrap"
     container:
-      image: "cookscodeinc/ci-python311:8b75d80eb53e-jq171"
+      image: "cookscodeinc/ci-python311:8b75d80eb53e-jq171-node24-ruby33-rust1100-actionlint1712-hadolint2151-gitcliff2142"
     timeout-minutes: 30
     steps:
       - name: "Confirm the job has no internet access"
